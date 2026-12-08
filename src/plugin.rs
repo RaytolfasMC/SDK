@@ -1,8 +1,10 @@
+use std::collections::HashSet;
+
 use crate::command::CommandContext;
 use crate::error::{SdkError, SdkResult};
 use crate::event::{Event, EventOutcome};
 use crate::host::HostContext;
-use crate::types::PluginMeta;
+use crate::types::{PluginMeta, TaskId};
 
 pub trait RmcPlugin: Send + Sync {
     fn meta(&self) -> PluginMeta;
@@ -26,11 +28,16 @@ pub trait RmcPlugin: Send + Sync {
     fn on_command(&mut self, _host: &dyn HostContext, _ctx: &CommandContext) -> SdkResult<bool> {
         Ok(false)
     }
+
+    fn on_task(&mut self, _host: &dyn HostContext, _task_id: TaskId) -> SdkResult<()> {
+        Ok(())
+    }
 }
 
 #[derive(Default)]
 pub struct PluginManager {
     plugins: Vec<Box<dyn RmcPlugin>>,
+    loaded_ids: HashSet<String>,
 }
 
 impl PluginManager {
@@ -48,8 +55,14 @@ impl PluginManager {
         if let Some(missing) = caps.missing_for(&meta.required_capabilities).next() {
             return Err(SdkError::Unsupported(missing));
         }
+        for dep in &meta.dependencies {
+            if !self.loaded_ids.contains(dep) {
+                return Err(SdkError::MissingDependency(dep.clone()));
+            }
+        }
         plugin.on_load(host)?;
         plugin.on_enable(host)?;
+        self.loaded_ids.insert(meta.id);
         self.plugins.push(Box::new(plugin));
         Ok(())
     }
@@ -80,11 +93,19 @@ impl PluginManager {
         Ok(false)
     }
 
+    pub fn dispatch_task(&mut self, host: &dyn HostContext, task_id: TaskId) -> SdkResult<()> {
+        for plugin in &mut self.plugins {
+            plugin.on_task(host, task_id)?;
+        }
+        Ok(())
+    }
+
     pub fn disable_all(&mut self, host: &dyn HostContext) -> SdkResult<()> {
         for plugin in self.plugins.iter_mut().rev() {
             plugin.on_disable(host)?;
         }
         self.plugins.clear();
+        self.loaded_ids.clear();
         Ok(())
     }
 
@@ -94,5 +115,9 @@ impl PluginManager {
 
     pub fn is_empty(&self) -> bool {
         self.plugins.is_empty()
+    }
+
+    pub fn is_loaded(&self, plugin_id: &str) -> bool {
+        self.loaded_ids.contains(plugin_id)
     }
 }
