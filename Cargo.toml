@@ -1,10 +1,10 @@
 [package]
 name = "rmc-sdk"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 license = "Apache-2.0"
 description = "Stable, engine-agnostic plugin SDK for Noncity, Melon MC, and Pumpkin MC"
-repository = "https://github.com/RaytolfasMC/rmc-sdk"
+repository = "https://github.com/RaytolfasMC/SDK"
 homepage = "https://docs.raytolfas.com/rmc-sdk/"
 documentation = "https://docs.raytolfas.com/rmc-sdk/"
 readme = "README.md"
